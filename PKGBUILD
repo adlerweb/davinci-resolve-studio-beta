@@ -18,7 +18,7 @@ _downloadid='17d8525146cd4ec882787510c5199859'
 sha256sums=('e2c35f53e9987f9d5271da7c1d10ab4a4ff3693ad3f2b44476dee7474465b795'
             'f17236fd68cead727c647bc31404e402922cdd491df5526f4b62364cbef9d3b8'
             '6adeb6949cb3c2dc80252eed5dbf79510edfb35e431883da325eb04d59ad5ed5'
-            '0591d6b505dde4574bd48ead3bccbd40318fa9fd568545e2c63681289bf58156')
+            'fa25753831b854a9507d72fcd32acfa4d2e968a52ca19ce17b6abfbb9e77dbc0')
 
 
 _referid='257ac6878ddf40dc8c8b72c3b65c0de3'
@@ -92,7 +92,7 @@ prepare() {
   mv lib/* "${srcdir}/squashfs-root/libs"
   popd
 
-  rm -rf squashfs-root/installer squashfs-root/installer* squashfs-root/AppRun squashfs-root/AppRun*
+  rm -rf squashfs-root/installer squashfs-root/installer* squashfs-root/AppRun squashfs-root/AppRun* squashfs-root/.ddm
 
   while IFS= read -r -d '' _file; do
     chmod 0755 "${_file}"
@@ -206,6 +206,8 @@ package() {
   install -d -m 2775 "${pkgdir}/opt/${_pkgname}/LUT"
   install -d -m 2775 "${pkgdir}/opt/${_pkgname}/Apple Immersive"
   install -d -m 2775 "${pkgdir}/opt/${_pkgname}/Apple Immersive/Calibration"
+  install -d -m 2775 "${pkgdir}/opt/${_pkgname}/Immersive"
+  install -d -m 2775 "${pkgdir}/opt/${_pkgname}/Fairlight"
   install -d -m 2775 "${pkgdir}/opt/${_pkgname}/logs"
   install -d -m 2775 "${pkgdir}/opt/${_pkgname}/configs"
   touch "${pkgdir}/opt/${_pkgname}/.license/.keep"
