@@ -148,18 +148,17 @@ prepare() {
     sed -i "s|RESOLVE_INSTALL_LOCATION|/opt/${_pkgname}|g" "${_file}"
   done < <(find . -type f '(' -name "*.desktop" -o -name "*.directory" -o -name "*.directory" -o -name "*.menu" ')' -print0)
 
-  rm "squashfs-root/libs/libglib-2.0.so.0" \
-     "squashfs-root/libs/libgio-2.0.so.0" \
-     "squashfs-root/libs/libgmodule-2.0.so.0" \
-     "squashfs-root/libs/libc++.so.1" \
-     "squashfs-root/libs/libc++abi.so.1"
-  ln -s "../BlackmagicRAWPlayer/BlackmagicRawAPI" "squashfs-root/bin/"
-  ln -s /usr/lib/libglib-2.0.so.0 "squashfs-root/libs/libglib-2.0.so.0"
-  ln -s /usr/lib/libgio-2.0.so.0 "squashfs-root/libs/libgio-2.0.so.0"
-  ln -s /usr/lib/libgmodule-2.0.so.0 "squashfs-root/libs/libgmodule-2.0.so.0"
-  ln -s /usr/lib/libgdk_pixbuf-2.0.so.0 "squashfs-root/libs/libgdk_pixbuf-2.0.so.0"
-  ln -s /usr/lib/libc++.so.1 "squashfs-root/libs/libc++.so.1"
-  ln -s /usr/lib/libc++abi.so.1 "squashfs-root/libs/libc++abi.so.1"
+  rm squashfs-root/libs/libglib-2.0.so.0{,.*} \
+     squashfs-root/libs/libgio-2.0.so.0{,.*} \
+     squashfs-root/libs/libgmodule-2.0.so.0{,.*} \
+     squashfs-root/libs/libgobject-2.0.so.0{,.*} \
+     squashfs-root/libs/libc++.so.1{,.*} \
+     squashfs-root/libs/libc++abi.so.1{,.*}
+  ln -sfn "../BlackmagicRAWPlayer/BlackmagicRawAPI" "squashfs-root/bin/"
+  ln -sf -t squashfs-root/libs/ \
+    /usr/lib/lib{glib,gio,gmodule,gobject}-2.0.so.0 \
+    /usr/lib/libgdk_pixbuf-2.0.so.0 \
+    /usr/lib/lib{c++,c++abi}.so.1
 
   echo "StartupWMClass=resolve" >> "squashfs-root/share/DaVinciResolve.desktop"
 
@@ -203,6 +202,9 @@ package() {
     "share/default_cm_config.bin"
   install -d -m0755 "${pkgdir}/opt/${_pkgname}/.license"
   install -d -m0755 "${pkgdir}/opt/${_pkgname}/Apple Immersive/Calibration"
+  # Install licenses
+  install -d -m0755 "${pkgdir}/usr/share/licenses/${pkgname}"
+  ln -sf "/opt/${_pkgname}/docs/License.html" "${pkgdir}/usr/share/licenses/${pkgname}"
   # Install Desktop files and menu
   install -D -m0644 -t "${pkgdir}/usr/share/applications" \
     "share/DaVinciResolve.desktop" \
