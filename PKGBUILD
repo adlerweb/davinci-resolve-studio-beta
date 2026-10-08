@@ -18,7 +18,8 @@ _downloadid='17d8525146cd4ec882787510c5199859'
 sha256sums=('e2c35f53e9987f9d5271da7c1d10ab4a4ff3693ad3f2b44476dee7474465b795'
             'f17236fd68cead727c647bc31404e402922cdd491df5526f4b62364cbef9d3b8'
             '6adeb6949cb3c2dc80252eed5dbf79510edfb35e431883da325eb04d59ad5ed5'
-            'fa25753831b854a9507d72fcd32acfa4d2e968a52ca19ce17b6abfbb9e77dbc0')
+            'fa25753831b854a9507d72fcd32acfa4d2e968a52ca19ce17b6abfbb9e77dbc0'
+            '85a848ee5437c46da44a5c0a9395b4d2d845c6562214e85566649b65e80e06cc')
 
 
 _referid='257ac6878ddf40dc8c8b72c3b65c0de3'
@@ -74,7 +75,8 @@ _archive=${_archive_name}.zip
 source=("${_archive}"::"$_srcurl"
         "davinci-control-panels-setup.sh"
         "davinci-resolve.sysusers.conf"
-        "davinci-resolve.tmpfiles.conf")
+        "davinci-resolve.tmpfiles.conf"
+        "davinci-resolve.udev.rules")
 install="${pkgname}.install"
 options=('!strip')
 
@@ -218,6 +220,13 @@ package() {
     "${pkgdir}/usr/lib/sysusers.d/${pkgname}.conf"
   install -D -m 0644 "${srcdir}/davinci-resolve.tmpfiles.conf" \
     "${pkgdir}/usr/lib/tmpfiles.d/${pkgname}.conf"
+  install -D -m 0644 "${srcdir}/davinci-resolve.udev.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/70-${pkgname}-hidraw.rules"
+
+  # resolve, DaVinciPanelDaemon and the Fairlight page dlopen the panel APIs from hardcoded /usr/lib64 paths
+  install -d -m 0755 "${pkgdir}/usr/lib"
+  ln -s "/opt/${_pkgname}/libs/libDaVinciPanelAPI.so" "${pkgdir}/usr/lib/libDaVinciPanelAPI.so"
+  ln -s "/opt/${_pkgname}/libs/libFairlightPanelAPI.so" "${pkgdir}/usr/lib/libFairlightPanelAPI.so"
 
   install -d -m 0755 "${pkgdir}/usr/OFX/Plugins"
   rm -rf "${pkgdir}/usr/OFX/Plugins/DaVinci Resolve Renderer.ofx.bundle"
