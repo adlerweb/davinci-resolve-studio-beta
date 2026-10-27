@@ -12,10 +12,10 @@
 # https://www.blackmagicdesign.com/de/support/. Look for an URL like
 # https://www.blackmagicdesign.com/api/register/de/download/XXX
 # where XXX is _downloadid and Referer containing _referid
-pkgver=21.1.1
+pkgver=21.1.2
 pkgrel=1
-_downloadid='708182cd91f14d638def48d0d33c08c9'
-sha256sums=('d4f87af1a28a283bba7d824684402b7447f922e5b8f68d56d131732ea12790a5'
+_downloadid='89e321fac33449cd8b06401c4d88db64'
+sha256sums=('60f7754d84fdce64860ae5f1824213f12f4a6cc2cc94342eda6b10198e7542eb'
             'f17236fd68cead727c647bc31404e402922cdd491df5526f4b62364cbef9d3b8')
 
 
@@ -139,6 +139,8 @@ prepare() {
   done
   while IFS= read -r -d '' _file; do
     [[ -f "${_file}" && $(od -t x1 -N 4 "${_file}") == *"7f 45 4c 46"* ]] || continue
+    # chrome-sandbox: patchelf cannot normalize its PT_NOTE segment, and it needs no rpath
+    [[ "${_file##*/}" == "chrome-sandbox" ]] && continue
     patchelf --set-rpath "$(IFS=":"; echo "${_patchelf_paths[*]}:\$ORIGIN")" "${_file}"
   done < <(find "squashfs-root" -type f -size -32M -print0)
 
