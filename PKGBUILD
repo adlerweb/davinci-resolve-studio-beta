@@ -50,6 +50,7 @@ options=('!strip')
 DLAGENTS+=("blackmagic::/usr/bin/bash ${startdir}/blackmagic-download.sh %u %o")
 
 prepare() {
+  rm -rf squashfs-root  # Don't package old files from previous version builds
   chmod u+x "./DaVinci_Resolve_Studio_${pkgver}_Linux.run"
   "./DaVinci_Resolve_Studio_${pkgver}_Linux.run" --appimage-extract
 
