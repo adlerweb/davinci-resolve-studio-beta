@@ -38,7 +38,7 @@ source=("DaVinci_Resolve_Studio_${pkgver}_Linux.zip::blackmagic://${_downloadid}
         "davinci-resolve.udev.rules")
 sha256sums=('e2c35f53e9987f9d5271da7c1d10ab4a4ff3693ad3f2b44476dee7474465b795'
             'e8c11efae21434a912aa216d5ceb787fcec3074b3fef63ff410ab98175a48b3d'
-            'c7de7f9bbd52a3b510e86e55f0da710d8c39c482cb7ca7023cde4f939395c3b2'
+            'c8682e990bc1e51454798baecc662166117c5336aef7570b7f96e62a632e9ff0'
             '6adeb6949cb3c2dc80252eed5dbf79510edfb35e431883da325eb04d59ad5ed5'
             'fa25753831b854a9507d72fcd32acfa4d2e968a52ca19ce17b6abfbb9e77dbc0'
             '85a848ee5437c46da44a5c0a9395b4d2d845c6562214e85566649b65e80e06cc')
@@ -48,6 +48,10 @@ options=('!strip')
 # time. makepkg skips this when the zip is already in the build directory.
 # makepkg splits DLAGENTS on spaces, so the build directory path can't have any.
 DLAGENTS+=("blackmagic::/usr/bin/bash ${startdir}/blackmagic-download.sh %u %o")
+
+# Linked into /usr/lib by package(): resolve, DaVinciPanelDaemon and the
+# Fairlight page dlopen the panel APIs from hardcoded /usr/lib64 paths
+_panel_apis=('libDaVinciPanelAPI.so' 'libFairlightPanelAPI.so')
 
 prepare() {
   rm -rf squashfs-root  # Don't package old files from previous version builds
@@ -75,54 +79,62 @@ prepare() {
     chmod 0755 "${_file}"
   done < <(find "squashfs-root" -type f -print0)
 
-  # Prepare list of paths for patchelf
-  _patchelf_paths=(
-      "libs"
-      "libs/plugins/sqldrivers"
-      "libs/plugins/xcbglintegrations"
-      "libs/plugins/imageformats"
-      "libs/plugins/platforms"
-      "libs/Fusion"
-      "plugins"
-      "bin"
-      "BlackmagicRAWSpeedTest/BlackmagicRawAPI"
-      "BlackmagicRAWSpeedTest/plugins/platforms"
-      "BlackmagicRAWSpeedTest/plugins/imageformats"
-      "BlackmagicRAWSpeedTest/plugins/mediaservice"
-      "BlackmagicRAWSpeedTest/plugins/audio"
-      "BlackmagicRAWSpeedTest/plugins/xcbglintegrations"
-      "BlackmagicRAWSpeedTest/plugins/bearer"
-      "BlackmagicRAWPlayer/BlackmagicRawAPI"
-      "BlackmagicRAWPlayer/plugins/mediaservice"
-      "BlackmagicRAWPlayer/plugins/imageformats"
-      "BlackmagicRAWPlayer/plugins/audio"
-      "BlackmagicRAWPlayer/plugins/platforms"
-      "BlackmagicRAWPlayer/plugins/xcbglintegrations"
-      "BlackmagicRAWPlayer/plugins/bearer"
-      "Onboarding/plugins/xcbglintegrations"
-      "Onboarding/plugins/qtwebengine"
-      "Onboarding/plugins/platforms"
-      "Onboarding/plugins/imageformats"
-      "DaVinci Control Panels Setup/plugins/platforms"
-      "DaVinci Control Panels Setup/plugins/imageformats"
-      "DaVinci Control Panels Setup/plugins/bearer"
-      "DaVinci Control Panels Setup/AdminUtility/PlugIns/DaVinciKeyboards"
-      "DaVinci Control Panels Setup/AdminUtility/PlugIns/DaVinciPanels"
-  )
-  for _index in "${!_patchelf_paths[@]}"
-  do
-    _patchelf_paths[${_index}]="/opt/${_pkgname}/${_patchelf_paths[${_index}]}"
-  done
+  # The vendor's RPATHs work as shipped: their $ORIGIN entries, plus the
+  # DT_RPATH that libraries inherit from the program that loads them, find
+  # everything. Only drop entries that point outside the installed tree:
+  # build-host paths such as /var/lib/jenkins/..., which whoever owns them
+  # could fill with libraries, and the cwd-relative "." and "./". That only
+  # shortens an RPATH, so patchelf edits it in place.
+  _rpath_re='\((RPATH|RUNPATH)\)[^[]*\[([^]]*)\]'
+  # Chromium's sandbox only needs system libc/pthread, and patchelf cannot
+  # rewrite its non-contiguous note sections. Keep its original RPATH.
   while IFS= read -r -d '' _file; do
     [[ -f "${_file}" && $(od -t x1 -N 4 "${_file}") == *"7f 45 4c 46"* ]] || continue
-    # chrome-sandbox: patchelf cannot normalize its PT_NOTE segment, and it needs no rpath
-    [[ "${_file##*/}" == "chrome-sandbox" ]] && continue
-    patchelf --set-rpath "$(IFS=":"; echo "${_patchelf_paths[*]}:\$ORIGIN")" "${_file}"
-  done < <(find "squashfs-root" -type f -size -32M -print0)
+    # readelf only reads the headers; patchelf --print-rpath loads the whole
+    # file, up to 1.4 GB. Assign first: errexit ignores a failure in a
+    # condition.
+    _dynamic="$(LC_ALL=C readelf -d "${_file}")"
+    [[ "${_dynamic}" =~ ${_rpath_re} ]] || continue
+    _tag="${BASH_REMATCH[1]}"
+    _old_rpath="${BASH_REMATCH[2]}"
+    # glibc ignores DT_RPATH when DT_RUNPATH is present; the match above
+    # assumes a file has at most one of them
+    if [[ "${_dynamic}" == *'(RPATH)'* && "${_dynamic}" == *'(RUNPATH)'* ]]; then
+      error "%s has both DT_RPATH and DT_RUNPATH" "${_file#squashfs-root/}"
+      return 1
+    fi
+
+    _new_rpath=""
+    IFS=":" read -r -a _entries <<< "${_old_rpath}"
+    for _entry in "${_entries[@]}"; do
+      # Also keep the vendor's /xxx… padding: one 2006-byte name that no file
+      # system allows, so it can never match, and dropping it would rewrite
+      # bin/resolve for nothing
+      if [[ "${_entry}" == '$ORIGIN'* || "${_entry}" == '${ORIGIN}'* ||
+            "/${_entry}/" =~ /[^/]{256,}/ ]]; then
+        _new_rpath+="${_new_rpath:+:}${_entry}"
+      fi
+    done
+    if [[ "${_new_rpath}" == "${_old_rpath}" ]]; then
+      continue
+    elif [[ -z "${_new_rpath}" ]]; then
+      patchelf --remove-rpath "${_file}"
+    elif [[ "${_tag}" == RPATH ]]; then
+      # Keep DT_RPATH: unlike DT_RUNPATH, the libraries a file loads inherit it
+      patchelf --force-rpath --set-rpath "${_new_rpath}" "${_file}"
+    else
+      patchelf --set-rpath "${_new_rpath}" "${_file}"
+    fi
+  done < <(find "squashfs-root" -type f ! -name chrome-sandbox ! -name '*.dbg' -print0)
+  # The panel APIs are loaded through the /usr/lib links from package(), where
+  # $ORIGIN can't reach the panel framework's libraries next to them in libs/
+  for _lib in "${_panel_apis[@]}"; do
+    patchelf --set-rpath "/opt/${_pkgname}/libs" "squashfs-root/libs/${_lib}"
+  done
 
   while IFS= read -r -d '' _file; do
     sed -i "s|RESOLVE_INSTALL_LOCATION|/opt/${_pkgname}|g" "${_file}"
-  done < <(find . -type f '(' -name "*.desktop" -o -name "*.directory" -o -name "*.directory" -o -name "*.menu" ')' -print0)
+  done < <(find . -type f '(' -name "*.desktop" -o -name "*.directory" -o -name "*.menu" ')' -print0)
 
   rm squashfs-root/libs/libglib-2.0.so.0{,.*} \
      squashfs-root/libs/libgio-2.0.so.0{,.*} \
@@ -131,18 +143,20 @@ prepare() {
      squashfs-root/libs/libc++.so.1{,.*} \
      squashfs-root/libs/libc++abi.so.1{,.*}
   ln -sfn "../BlackmagicRAWPlayer/BlackmagicRawAPI" "squashfs-root/bin/"
+  # The Onboarding QML plugins look for Qt in Onboarding/lib, as laid out by
+  # the vendor's Qt build. Resolve's Qt is in libs/.
+  ln -sfn ../libs squashfs-root/Onboarding/lib
   ln -sf -t squashfs-root/libs/ \
     /usr/lib/lib{glib,gio,gmodule,gobject}-2.0.so.0 \
     /usr/lib/libgdk_pixbuf-2.0.so.0 \
     /usr/lib/lib{c++,c++abi}.so.1
 
   echo "StartupWMClass=resolve" >> "squashfs-root/share/DaVinciResolve.desktop"
+  echo "StartupWMClass=DaVinci Control Panels Setup" >> "squashfs-root/share/DaVinciControlPanelsSetup.desktop"
 
   echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="096e", MODE="0666"' > "squashfs-root/share/etc/udev/rules.d/99-DavinciPanel.rules"
 
   # Fix desktop files
-  sed -i 's#Exec=.*#Exec=davinci-control-panels-setup#' \
-    "squashfs-root/share/DaVinciControlPanelsSetup.desktop"
   sed -i 's#Icon=.*#Icon=davinci-resolve#' \
     "squashfs-root/share/DaVinciResolve.desktop"
   sed -i 's#Icon=.*#Icon=davinci-resolve-panels-setup#' \
@@ -193,10 +207,10 @@ package() {
   install -D -m 0644 "${srcdir}/davinci-resolve.udev.rules" \
     "${pkgdir}/usr/lib/udev/rules.d/70-${pkgname}-hidraw.rules"
 
-  # resolve, DaVinciPanelDaemon and the Fairlight page dlopen the panel APIs from hardcoded /usr/lib64 paths
   install -d -m 0755 "${pkgdir}/usr/lib"
-  ln -s "/opt/${_pkgname}/libs/libDaVinciPanelAPI.so" "${pkgdir}/usr/lib/libDaVinciPanelAPI.so"
-  ln -s "/opt/${_pkgname}/libs/libFairlightPanelAPI.so" "${pkgdir}/usr/lib/libFairlightPanelAPI.so"
+  for _lib in "${_panel_apis[@]}"; do
+    ln -s "/opt/${_pkgname}/libs/${_lib}" "${pkgdir}/usr/lib/${_lib}"
+  done
 
   install -d -m 0755 "${pkgdir}/usr/OFX/Plugins"
   rm -rf "${pkgdir}/usr/OFX/Plugins/DaVinci Resolve Renderer.ofx.bundle"
