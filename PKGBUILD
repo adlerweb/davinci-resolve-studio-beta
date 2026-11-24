@@ -2,64 +2,24 @@
 # Contributor: Alex S. <shantanna_at_hotmail_dot_com>
 # Contributor: Jonathon Fernyhough <jonathon_at_manjaro_dot_org>
 # Contributor: Florian Knodt <aur_at_adlerweb_dot_info>
+# Contributor: d10n <david_at_bitinvert_dot_com>
+# Contributor: zbrio <support_at_simplecomputing_dot_co_dot_uk>
 
 # Hardware support is limited. Nvidia cards should work fine.
 # If you're running a hybrid setup, try with primusrun/optirun.
 
-# This was originally written by Daniel Bermond in blackmagic-decklink-sdk pkgbuild
-# It is sufficient to just replace _downloadid and possibly _referid to correspond
-# new release version. It can be obtained using Developer Tools→Network on
-# https://www.blackmagicdesign.com/de/support/. Look for an URL like
-# https://www.blackmagicdesign.com/api/register/de/download/XXX
-# where XXX is _downloadid and Referer containing _referid
-pkgver=21.2.1
-pkgrel=1
-_downloadid='17d8525146cd4ec882787510c5199859'
-sha256sums=('e2c35f53e9987f9d5271da7c1d10ab4a4ff3693ad3f2b44476dee7474465b795'
-            'f17236fd68cead727c647bc31404e402922cdd491df5526f4b62364cbef9d3b8'
-            '6adeb6949cb3c2dc80252eed5dbf79510edfb35e431883da325eb04d59ad5ed5'
-            'fa25753831b854a9507d72fcd32acfa4d2e968a52ca19ce17b6abfbb9e77dbc0'
-            '85a848ee5437c46da44a5c0a9395b4d2d845c6562214e85566649b65e80e06cc')
-
-
-_referid='257ac6878ddf40dc8c8b72c3b65c0de3'
-_siteurl="https://www.blackmagicdesign.com/api/register/us/download/${_downloadid}"
-
-_useragent="User-Agent: Mozilla/5.0 (X11; Linux ${CARCH}) Gecko/20100101 Firefox/152.0"
-
-_reqjson="{\"platform\":\"Linux\",\"policy\":true,\"product\":{\"name\":\"DaVinci Resolve Studio\"},\"country\":\"us\",\"downloadOnly\":true,\"origin\":\"www.blackmagicdesign.com\"}"
-
-_reqjson="$(  printf '%s' "$_reqjson"   | sed 's/[[:space:]]\+/ /g')"
-_useragent="$(printf '%s' "$_useragent" | sed 's/[[:space:]]\+/ /g')"
-_useragent_escaped="${_useragent// /\\ }"
-
-_srcurl="$(curl \
-            -s \
-            -H 'Host: www.blackmagicdesign.com' \
-            -H 'Accept: application/json, text/plain, */*' \
-            -H 'Origin: https://www.blackmagicdesign.com' \
-            -H "$_useragent" \
-            -H 'Content-Type: application/json;charset=UTF-8' \
-            -H "Referer: https://www.blackmagicdesign.com/support/download/${_referid}/Linux" \
-            -H 'Accept-Encoding: gzip, deflate, br' \
-            -H 'Accept-Language: en-US,en;q=0.9' \
-            -H 'Authority: www.blackmagicdesign.com' \
-            --data-ascii "$_reqjson" \
-            --compressed \
-            "$_siteurl")"
-
-DLAGENTS=("https::/usr/bin/curl \
-            -gqb '' -C - --retry 3 --retry-delay 3 \
-            -H Upgrade-Insecure-Requests:\ 1 \
-            -H ${_useragent_escaped} \
-            -H Accept:\ text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8 \
-            -H Accept-Language:\ en-US,en;q=0.9 \
-            -o %o \
-            --compressed \
-            %u")
+# DaVinci_Resolve_Studio_${pkgver}_Linux.zip is downloaded automatically by
+# blackmagic-download.sh, using Blackmagic's "Download only" option (no
+# registration). To download it by hand instead, get it from
+# https://www.blackmagicdesign.com/support/family/davinci-resolve-and-fusion
+# and save it in the same directory as this PKGBUILD.
+# Maintainers: ./update-latest.sh bumps pkgver/_downloadid to the latest release.
 
 _pkgname=resolve
 pkgname=davinci-resolve-studio
+pkgver=21.2.1
+pkgrel=1
+_downloadid='17d8525146cd4ec882787510c5199859'
 pkgdesc='Professional A/V post-production software suite from Blackmagic Design. Studio edition, requires license key or license dongle.'
 arch=('x86_64')
 url="https://www.blackmagicdesign.com/support/family/davinci-resolve-and-fusion"
@@ -70,15 +30,24 @@ depends=('glu' 'fuse2' 'opencl-driver' 'qt5-x11extras' 'qt5-svg'
          'tbb' 'apr-util' 'luajit' 'libc++' 'libc++abi')
 makedepends=('libarchive' 'xdg-user-dirs' 'patchelf')
 conflicts=('davinci-resolve-studio-beta' 'davinci-resolve' 'davinci-resolve-beta')
-_archive_name=DaVinci_Resolve_Studio_${pkgver}_Linux
-_archive=${_archive_name}.zip
-source=("${_archive}"::"$_srcurl"
+source=("DaVinci_Resolve_Studio_${pkgver}_Linux.zip::blackmagic://${_downloadid}"
+        "blackmagic-download.sh"
         "davinci-control-panels-setup.sh"
         "davinci-resolve.sysusers.conf"
         "davinci-resolve.tmpfiles.conf"
         "davinci-resolve.udev.rules")
+sha256sums=('e2c35f53e9987f9d5271da7c1d10ab4a4ff3693ad3f2b44476dee7474465b795'
+            'e8c11efae21434a912aa216d5ceb787fcec3074b3fef63ff410ab98175a48b3d'
+            'c7de7f9bbd52a3b510e86e55f0da710d8c39c482cb7ca7023cde4f939395c3b2'
+            '6adeb6949cb3c2dc80252eed5dbf79510edfb35e431883da325eb04d59ad5ed5'
+            'fa25753831b854a9507d72fcd32acfa4d2e968a52ca19ce17b6abfbb9e77dbc0'
+            '85a848ee5437c46da44a5c0a9395b4d2d845c6562214e85566649b65e80e06cc')
 install="${pkgname}.install"
 options=('!strip')
+# Blackmagic only hands out short-lived signed URLs, so resolve one at download
+# time. makepkg skips this when the zip is already in the build directory.
+# makepkg splits DLAGENTS on spaces, so the build directory path can't have any.
+DLAGENTS+=("blackmagic::/usr/bin/bash ${startdir}/blackmagic-download.sh %u %o")
 
 prepare() {
   chmod u+x "./DaVinci_Resolve_Studio_${pkgver}_Linux.run"
