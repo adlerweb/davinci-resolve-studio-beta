@@ -2,7 +2,9 @@ Beware: This is only a rough patch for newer versions. It only works for studio.
 
 # Permissions
 
-To load software licenses or optimize neural engins, the user must have write permissions to the resolve program folder. Ideally we would create a group to manage this properly, but in the meantime something like `chgrp -R youruser /opt/resolve && chmod -R g+rwx /opt/resolve` should work.
+Directories Resolve has to write to (license activation, LUTs, logs, extras, ...) belong to the `davinci` group. Add your user to it and log in again:
+
+    sudo gpasswd -a "$USER" davinci
 
 # Known issues and fixes
 
