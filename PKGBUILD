@@ -18,7 +18,7 @@
 _pkgname=resolve
 pkgname=davinci-resolve-studio
 pkgver=21.2.1
-pkgrel=1
+pkgrel=2
 _downloadid='17d8525146cd4ec882787510c5199859'
 pkgdesc='Professional A/V post-production software suite from Blackmagic Design. Studio edition, requires license key or license dongle.'
 arch=('x86_64')
